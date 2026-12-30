@@ -1,0 +1,55 @@
+# Test Renovate against personal repos.
+# Place at .github/workflows/renovate.yml in a separate private repo.
+# Manual runs only: nothing happens until you start it from the Actions tab.
+name: Renovate test
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Which repo to check"
+        type: choice
+        options: [Portfolio, estore, both]
+        default: Portfolio
+      dry_run:
+        description: "Dry run: log what would happen, change nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read           # repo writes use RENOVATE_TOKEN, not GITHUB_TOKEN
+
+concurrency:
+  group: renovate-test     # never run two passes at once
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Repos are assumed to belong to the same account as this one
+      - name: Set target repos and mode
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ inputs.repo }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$REPO" = "both" ]; then
+            targets="$OWNER/Portfolio,$OWNER/estore"
+          else
+            targets="$OWNER/$REPO"
+          fi
+          echo "RENOVATE_REPOSITORIES=$targets" >> "$GITHUB_ENV"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "RENOVATE_DRY_RUN=full" >> "$GITHUB_ENV"
+          fi
+
+      - uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
+        with:
+          configurationFile: renovate-config.json
+          renovate-version: 45.60.0
+          token: ${{ secrets.RENOVATE_TOKEN }}
+        env:
+          LOG_LEVEL: debug   # shows each proposed update in the log
